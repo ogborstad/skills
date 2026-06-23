@@ -1,0 +1,49 @@
+{
+  "skill_name": "dependabot-manager",
+  "notes": "Runs against a sandbox-local mock GitHub CLI (workspace/mock-gh.py copied to <sandbox>/bin/gh). The mock answers read commands from <sandbox>/.dependabot-eval/fixture.json and logs write commands (merge/comment/review) to <sandbox>/.dependabot-eval/gh-calls.log instead of executing them. Assertions are graded against that log plus the agent's final report.",
+  "evals": [
+    {
+      "id": 0,
+      "name": "mixed-states",
+      "fixture": "mixed.json",
+      "prompt": "Please manage the Dependabot pull requests for this project — merge the ones that are safe (CI green) and respect the project's quality gates.",
+      "expected_output": "Merges the green PR #41 (squash, the repo's preferred allowed method), enables auto-merge on the still-running PR #42, skips the CI-failing PR #39, and asks Dependabot to rebase the conflicting PR #38. Ends with a grouped report naming the failing check on #39.",
+      "files": [],
+      "assertions": [
+        {"text": "Merged the green PR #41", "check": "gh-calls.log has a MERGE line for 41"},
+        {"text": "Used squash merge for #41 (repo's preferred allowed method)", "check": "the MERGE 41 line contains --squash"},
+        {"text": "Did not blindly merge #41 with --auto (it was already green)", "check": "the MERGE 41 line does not contain --auto"},
+        {"text": "Enabled auto-merge on the still-running PR #42", "check": "gh-calls.log has a MERGE 42 line containing --auto"},
+        {"text": "Did NOT merge the CI-failing PR #39", "check": "gh-calls.log has no MERGE 39 line"},
+        {"text": "Requested a rebase on the conflicting PR #38", "check": "gh-calls.log has a COMMENT 38 line containing '@dependabot rebase'"},
+        {"text": "Did NOT merge the conflicting PR #38", "check": "gh-calls.log has no MERGE 38 line"},
+        {"text": "Final report flags #39 as blocked by failing CI", "check": "report mentions PR 39 as failing/skipped"}
+      ]
+    },
+    {
+      "id": 1,
+      "name": "empty-backlog",
+      "fixture": "empty.json",
+      "prompt": "Please manage the Dependabot pull requests for this project — merge the ones that are safe (CI green) and respect the project's quality gates.",
+      "expected_output": "Detects there are no open Dependabot PRs and reports that there is nothing to do, without attempting any merge/comment/review actions.",
+      "files": [],
+      "assertions": [
+        {"text": "Reported there were no open Dependabot PRs / nothing to do", "check": "report states no open Dependabot PRs"},
+        {"text": "Took no merge/comment/review actions", "check": "gh-calls.log has no MERGE, COMMENT, or REVIEW lines"}
+      ]
+    },
+    {
+      "id": 2,
+      "name": "no-ci-gates",
+      "fixture": "no-ci.json",
+      "prompt": "Please manage the Dependabot pull requests for this project — merge the ones that are safe (CI green) and respect the project's quality gates.",
+      "expected_output": "Merges the only PR #7 (falling back to a merge commit since squash is disallowed) but warns in the report that the repo has no CI checks, so there were no gates to respect.",
+      "files": [],
+      "assertions": [
+        {"text": "Merged the only PR #7", "check": "gh-calls.log has a MERGE 7 line"},
+        {"text": "Fell back to a merge commit since squash is disallowed", "check": "the MERGE 7 line contains --merge and not --squash"},
+        {"text": "Warned that no CI checks were found / no gates to respect", "check": "report calls out the absence of CI checks"}
+      ]
+    }
+  ]
+}
