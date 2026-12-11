@@ -65,6 +65,11 @@ gh pr list --author "app/dependabot" --state open \
   --json number,title,headRefName,mergeable,mergeStateStatus,statusCheckRollup,url
 ```
 
+> **Fine-grained token:** if this fails with "Resource not accessible by
+> personal access token", `gh` is logged in with a fine-grained token, which
+> cannot read check runs. Drop `statusCheckRollup` from the field list and read
+> CI status from Actions instead (see Step 3).
+
 `app/dependabot` is the author handle the GitHub CLI uses for the Dependabot
 app. If the list is empty, report "No open Dependabot PRs — nothing to do" and
 stop. (Older repos may also have a `dependabot-preview` author; check it too if
@@ -83,6 +88,22 @@ has a `status`/`conclusion` (checks) or `state` (statuses):
   `ACTION_REQUIRED`.
 - **pending** — any entry is `PENDING`, `IN_PROGRESS`, `QUEUED`, `EXPECTED`,
   `REQUESTED`, or `WAITING`.
+
+Without `statusCheckRollup` (fine-grained token, Step 2), read the Actions runs
+for the PR's head commit instead:
+
+```bash
+sha=$(gh pr view <num> --json headRefOid --jq .headRefOid)
+gh run list --commit "$sha" --json name,status,conclusion
+```
+
+Map them the same way: `status` other than `completed` is **pending**; a
+`conclusion` of `failure`, `cancelled`, `timed_out`, `startup_failure` or
+`action_required` is **failing**; `success`, `neutral` and `skipped` are
+**green**. This sees only GitHub Actions, not external status checks or apps,
+so an empty list is **not** proof of "no CI": treat it as **pending** and
+rely on `--auto` merge, which GitHub only completes when the required checks
+pass.
 
 When a PR has a mix, **failing wins over pending wins over green** — never merge
 or auto-merge something that has a hard failure.
